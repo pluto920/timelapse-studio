@@ -1,0 +1,54 @@
+# 安装与环境检查
+
+[返回首页](../README.md) · [使用示例](USAGE.md)
+
+## 用 Agent 安装
+
+如果你的 Agent 能访问 GitHub 和本地终端，可以把这段话交给它：
+
+> 帮我安装 https://github.com/pluto920/timelapse-studio 。先读 docs/INSTALL.md，检查已有版本，保留我的配置和照片。使用独立 Python 虚拟环境，检查 FFmpeg、ffprobe、ExifTool 以及依赖。只做安装和环境检查，不扫描私人目录。
+
+仓库根目录就是一个 Skill，包含 SKILL.md。Codex 个人技能可安装在 ~/.agents/skills/timelapse-studio。其他客户端按其文档配置技能目录。DeepSeek 是可选的模型，须配合支持本地命令的 Agent，普通聊天网页不能直接访问你的磁盘。仓库不需要填写模型密钥。
+
+## macOS 手动安装
+
+建议 Python 3.13，最低 3.11。以下以已有 Homebrew 为例。已有同名目录请先检查，勿覆盖。安装过其他副本时只启用一份。
+
+```bash
+brew install git python@3.13 ffmpeg exiftool
+git clone https://github.com/pluto920/timelapse-studio.git ~/.agents/skills/timelapse-studio
+cd ~/.agents/skills/timelapse-studio
+python3.13 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pip check
+.venv/bin/python -B scripts/preflight.py docs/events-1.png
+```
+
+## Windows 手动安装（PowerShell，待实机验证）
+
+先安装 [Git](https://git-scm.com/downloads)、[Python 3.13](https://www.python.org/downloads/)、[FFmpeg](https://ffmpeg.org/download.html) 和 [ExifTool](https://exiftool.org/)。确保 ffmpeg.exe、ffprobe.exe、exiftool.exe 可在 PowerShell 直接运行，ExifTool 的配套文件保留在同一位置。
+
+```powershell
+git clone https://github.com/pluto920/timelapse-studio.git "$HOME/.agents/skills/timelapse-studio"
+Set-Location "$HOME/.agents/skills/timelapse-studio"
+py -3.13 -m venv .venv
+.venv/Scripts/python.exe -m pip install -r requirements.txt
+.venv/Scripts/python.exe -m pip check
+.venv/Scripts/python.exe -B scripts/preflight.py docs/events-1.png
+```
+
+Windows 上可检查 prores_ks 软件编码。普通照片渲染使用符号链接，可能需要开发者模式或相应权限。发布成片需要支持硬链接的输出卷，建议使用 NTFS，外接 exFAT 可先输出到本地磁盘。
+
+## Linux（待实机验证）
+
+Debian / Ubuntu 可用系统包 git、python3、python3-venv、ffmpeg、libimage-exiftool-perl。确认 Python 版本后参照 macOS 的 clone 及后续命令，将 python3.13 替换为可用的 3.11–3.13 解释器。
+
+## 如何判断安装成功
+
+检查测试图片报告中的 files 为 1、尺寸为 1080×440。tools 中对应工具有路径，modules_found 中需要的模块为 true。视频输出需要 zscale 和 libx265 或 prores_ks，创作预览需要 libx264。FFmpeg 各发行版编译选项不同。检测到组件不代表所有相机和编码模式都能正常使用。
+
+新开 Agent 会话，输入 $timelapse-studio。若找不到技能，检查 SKILL.md 是否直接位于技能目录下，或直接让 Agent 读取它。命令行无需模型和 Agent，在仓库根目录运行 [使用指南](USAGE.md) 的命令即可。
+
+## 更新
+
+检查 git status，保留自己的修改；在干净的仓库里运行 git pull --ff-only，再使用同一个虚拟环境执行安装依赖和检查步骤。照片、生成报告及导出文件不应存放在技能目录内。

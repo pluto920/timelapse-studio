@@ -1,0 +1,3 @@
+interface:
+  display_name: "延时摄影工作台"
+  short_description: "只读检查延时与星空素材，确认后筛选流星、质检、堆栈、合成与导出"

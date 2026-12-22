@@ -1,0 +1,7 @@
+numpy>=1.26,<3
+Pillow>=10
+scipy>=1.11
+opencv-python-headless>=4.10,<6
+rawpy>=0.24,<0.29
+ephem>=4.1,<5
+psd-tools>=1.10,<2

@@ -1,0 +1,14 @@
+# Only publish code, documentation and the explicit synthetic sample.
+*
+!/.gitignore
+!/*.md
+!/requirements.txt
+!/scripts/
+!/scripts/*.py
+!/agents/
+!/agents/openai.yaml
+!/references/
+!/references/*.md
+!/docs/
+!/docs/*.md
+!/docs/events-1.png
