@@ -3,15 +3,17 @@
 from pathlib import Path
 
 
-def outside(folder, target):
+def outside(folder, target, allow_output_root=False):
     root = Path(folder).resolve(strict=True)
     dest = Path(target)
     if dest.exists() or dest.is_symlink():
         raise ValueError(f"拒绝覆盖已有路径 {dest}")
+    output_root = root / '延时摄影工作流输出'
     for ancestor in dest.absolute().parents:
         if ancestor.exists() and ancestor.samefile(root):
-            raise ValueError("输出必须在素材文件夹以外")
-    if dest.resolve().is_relative_to(root):
+            if not allow_output_root or not dest.resolve().is_relative_to(output_root):
+                raise ValueError("输出必须在素材文件夹以外，或使用专用的延时摄影工作流输出目录")
+    if dest.resolve().is_relative_to(root) and (not allow_output_root or not dest.resolve().is_relative_to(output_root)):
         raise ValueError("输出路径指向素材文件夹内部")
 
 

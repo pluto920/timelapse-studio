@@ -58,9 +58,20 @@ def scan(folder,a):
 
 
 def render(a):
+    if a.output_dir:
+        output_dir = a.output_dir.resolve()
+        if a.output:
+            if a.output.is_absolute() and a.output.parent.resolve() != output_dir:
+                raise ValueError('--output 与 --output-dir 不一致')
+        else:
+            a.output = output_dir / f'{a.folder.name}_timelapse.mp4'
+    elif a.output is None and a.decision is not None:
+        a.output = a.folder.resolve() / '延时摄影工作流输出' / f'{a.folder.name}_timelapse.mp4'
+    if a.output and a.output.parent == a.folder.resolve() / '延时摄影工作流输出':
+        a.output.parent.mkdir(mode=0o700, exist_ok=True)
     for target in (a.output,a.proof):
         if target:
-            outside(a.folder,target)
+            outside(a.folder,target,allow_output_root=True)
     if a.output:
         a.output = a.output.resolve()
     if a.proof:
@@ -194,6 +205,7 @@ def build_parser():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('folder',type=Path)
     p.add_argument('output',type=Path,nargs='?',help='省略时仅检查，mov 母版，mp4 成片')
+    p.add_argument('--output-dir',type=Path,help='输出目录；省略时使用素材根目录下的“延时摄影工作流输出”')
     p.add_argument('--fps',type=int,default=25)
     p.add_argument('--mbps',type=float,help='HEVC 目标平均视频码率，单位 Mbps，省略用 CRF 18')
     p.add_argument('--out-fps',type=int)

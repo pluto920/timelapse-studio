@@ -45,3 +45,7 @@ python3 scripts/workflow.py hash /输出外/survey.json
 ```
 
 `doctor` 检查技能入口、协议、Python、FFmpeg、ffprobe、ExifTool 和常用模块；`validate-decision` 阻止未获用户批准的正式导出；`hash` 为交接报告生成可复核摘要。
+
+## 输出位置
+
+正式导出支持直接指定输出文件，或使用 --output-dir 选择输出目录。交互式流程默认建议在素材根目录创建“延时摄影工作流输出/”，将母版、观看版、平台版和报告集中放入其中。目录不存在时由脚本创建；已有同名文件拒绝覆盖。预检阶段不创建该目录。
