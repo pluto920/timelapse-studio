@@ -2,6 +2,23 @@
 
 [返回首页](../README.md) · [使用示例](USAGE.md)
 
+## 客户端兼容与安装矩阵
+
+从 [最新版发布页](https://github.com/pluto920/timelapse-studio/releases/latest) 下载 timelapse-studio.zip。上传时选择完整 ZIP；目录安装时解压到 timelapse-studio 文件夹，确保 SKILL.md 与 scripts/ 直接位于该文件夹内。以下是接入方式，尚未逐款完成桌面端实测。
+
+| 客户端 | 安装与调用 |
+|---|---|
+| Codex 桌面端 / CLI | 解压到 ~/.agents/skills/timelapse-studio，重开会话，输入 $timelapse-studio。 |
+| Hermes Agent | 解压到当前配置的 skills/timelapse-studio（默认 ~/.hermes/skills/timelapse-studio），在技能列表检查。远端运行时只能处理远端可见的路径。 |
+| [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/skills.md) | 可复用 ~/.agents/skills 目录，或放到项目 .dsh/skills/timelapse-studio。使用 /timelapse-studio。 |
+| [豆包工作模式](https://www.aiskill.win/platforms/doubao/) | 有“我的技能 → 上传技能”时选择完整解压目录，再输入 / 查找。入口参考第三方教程，以当前版本为准。 |
+| [腾讯 WorkBuddy](https://wb.tencentbuddy.com/docs/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/Skills-Market) | 在技能管理中选择上传本地技能，选择完整 ZIP，再从技能列表调用。 |
+| Claude Code | 解压到 ~/.claude/skills/timelapse-studio，重开会话后输入 /timelapse-studio。 |
+
+已解压的用户跳过下方 git clone，进入实际技能目录，再创建虚拟环境。若只能聊天或无法执行本地命令，请在本机按[使用指南](USAGE.md)执行，不上传原片。
+
+> 请使用延时摄影工作台，告诉我加载的版本和执行位置。只预检技能自带的 docs/events-1.png，报告实际读到的文件数、尺寸和缺少的工具。不能运行时明确说明，不扫描我的相册。
+
 ## 用 Agent 安装
 
 如果你的 Agent 能访问 GitHub 和本地终端，可以把这段话交给它：

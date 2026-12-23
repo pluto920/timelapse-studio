@@ -1,5 +1,7 @@
 # Timelapse Studio · 延时摄影工作台
 
+[下载最新版技能包](https://github.com/pluto920/timelapse-studio/releases/latest/download/timelapse-studio.zip) · [v0.2.0 更新记录](CHANGELOG.md)
+
 **从一组 RAW 到一条成片，用一次对话完成延时摄影后期。**
 
 Timelapse Studio 是面向摄影师的本地 AI Agent Skill。告诉它你拍了什么、想保留什么、最后在哪里播放。它先检查素材和电脑，给出处理方案；你确认后，再按同一套要求显影、修正曝光、稳定画面、生成试片并导出母版和观看版。
@@ -7,6 +9,8 @@ Timelapse Studio 是面向摄影师的本地 AI Agent Skill。告诉它你拍了
 对于常见的固定机位延时，你可以直接从照片序列交付视频，省去在多款软件之间反复导入、同步参数、导出中间文件和手动转码的步骤。摄影师把时间留给三个判断：选哪一段、画面该是什么样、试片是否符合预期。
 
 [安装](docs/INSTALL.md) · [第一次使用](docs/USAGE.md) · [15 个模块 / 106 项功能清单](docs/FEATURES.md) · [摄影算法与限制](references/photography.md)
+
+支持按通用 Agent Skill 目录分发：Codex、Hermes、DeepSeek Harness、豆包工作模式和腾讯 WorkBuddy 以及 Claude Code 共用一套安装包，尚未逐款实测。不同客户端对本地文件和命令的权限不同，详见[客户端兼容与安装矩阵](docs/INSTALL.md#客户端兼容与安装矩阵)。
 
 > **超低成本的本地延时后期**<br>
 > 作者用 DeepSeek 驱动 Agent 完成一次延时视频制作，反馈模型调用费约 **¥0.20（一条视频，两毛钱）**。这是一次个人使用记录，未做统一规格基准测试。实际费用取决于模型价格、对话长度、视觉输入和重试次数，不含电脑、电费、存储及订阅。直接运行本地脚本无需模型 API。
