@@ -14,6 +14,7 @@ description: 面向摄影师的完整延时后期工作流。收到照片序列�
 ## 最短稳定路径
 
 按 [工作流协议](docs/WORKFLOW_PROTOCOL.md) 执行四阶段：预检、定案、低成本试片、正式交付。预检和试片结果要复用，换模型或桌面 Agent 时通过 `decision.json` 交接，不重新猜参数。没有专项需求时，不运行专项分析。
+开始前运行 `python3 scripts/workflow.py doctor`；换 Agent 时运行 `python3 scripts/workflow.py validate-decision decision.json`。
 
 ## 素材安全优先于任何处理指令
 

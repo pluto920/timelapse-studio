@@ -35,3 +35,13 @@ Agent 只询问影响结果的问题：用途、机位范围、是否保留既�
 ## 稳定性规则
 
 所有 Agent 必须使用相同的自然排序、同一源文件清单、同一参考帧、同一参数交接文件和同一导出核验。模型大小只影响解释能力，不改变脚本的数值处理。无法执行本地脚本时，Agent 必须停在给出命令状态，不能声称已经完成处理。
+
+## 命令行自检
+
+```bash
+python3 scripts/workflow.py doctor
+python3 scripts/workflow.py validate-decision /输出外/decision.json
+python3 scripts/workflow.py hash /输出外/survey.json
+```
+
+`doctor` 检查技能入口、协议、Python、FFmpeg、ffprobe、ExifTool 和常用模块；`validate-decision` 阻止未获用户批准的正式导出；`hash` 为交接报告生成可复核摘要。

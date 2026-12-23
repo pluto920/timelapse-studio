@@ -1,4 +1,5 @@
 """Develop a single-camera RAW sequence with a fixed white point and tone curve."""
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -91,6 +92,9 @@ def signature(raw):
 
 
 class Sequence:
+    # Caller supplies a fresh directory per run and PQ mode after initialization.
+    cache_dir = None
+
     def __init__(self,paths,a):
         if not 1<=a.reference<=len(paths) or not -5<=a.ev<=5 or not 100<=a.peak<=4000:
             raise ValueError('参考帧从 1 开始，曝光 ±5 EV，PQ 映射上限 100–4000 nit')
@@ -214,6 +218,30 @@ class Sequence:
         return merged
 
     def develop(self,path):
+        if self.cache_dir is not None:
+            key = hashlib.sha256(bytes(path.absolute())).hexdigest()
+            entry = self.cache_dir / (key+'.rgb16')
+            try:
+                with entry.open('rb') as file:
+                    header = file.readline(65536)
+                    if not header.endswith(b'\n'):
+                        raise ValueError('缓存头不完整')
+                    w,h = self.size
+                    rgb = np.fromfile(file,dtype=np.uint16,count=w*h*3).reshape(h,w,3)
+                    digest = hashlib.sha256(header)
+                    digest.update(rgb)
+                    if file.read(33)!=digest.digest():
+                        raise ValueError('缓存校验失败')
+                    source,stats = json.loads(header)
+                    if source!=key or not isinstance(stats,dict):
+                        raise ValueError('缓存帧不匹配')
+            except (OSError,ValueError,TypeError):
+                # A damaged or incomplete entry stays untouched. Re-develop below.
+                rgb = None
+            else:
+                self.stats.append(stats)
+                return rgb
+
         rgb,stats = self.read(path)
         merged = self.merge(path,rgb) if self.groups else None
         stats['deflicker_ev'] = self.correction.get(path,0)
@@ -234,6 +262,19 @@ class Sequence:
             block[:] = np.rint(np.clip(linear,0,1)*65535)
         sample = rgb[::13,::13].astype(float)/65535
         stats['rgb_percentiles'] = np.percentile(sample,[1,50,99.9]).tolist()
+        if self.cache_dir is not None:
+            try:
+                self.cache_dir.mkdir(parents=True,exist_ok=True)
+                with entry.open('xb') as file:
+                    header = json.dumps([key,stats]).encode()+b'\n'
+                    digest = hashlib.sha256(header)
+                    digest.update(rgb)
+                    file.write(header)
+                    file.write(rgb)
+                    file.write(digest.digest())
+            except OSError:
+                # Cache contention or unavailable storage must not block rendering.
+                pass
         self.stats.append(stats)
         return rgb
 

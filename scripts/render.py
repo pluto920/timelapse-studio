@@ -79,6 +79,11 @@ def render(a):
     if not a.raw and (a.proof or a.key or a.ev or a.gray or a.reference!=1 or a.peak!=1000):
         raise ValueError('显影参数仅适用于 --raw')
     paths, original, ext, gaps, sequence = scan(a.folder.resolve(),a)
+    if a.output:
+        if a.decision is None:
+            raise ValueError('正式输出必须提供已获用户批准的 --decision；省略输出文件可只做预检')
+        import workflow
+        workflow.validate_decision(a.decision, a.folder, paths, workflow.options_from_args(a))
     if a.bracket:
         paths = list(sequence.groups)
     if a.proof:
@@ -185,7 +190,7 @@ def render(a):
         print(out,expected,rate,'fps',s['duration'],'秒')
 
 
-if __name__=='__main__':
+def build_parser():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('folder',type=Path)
     p.add_argument('output',type=Path,nargs='?',help='省略时仅检查，mov 母版，mp4 成片')
@@ -210,6 +215,12 @@ if __name__=='__main__':
     p.add_argument('--allow-gaps',action='store_true')
     p.add_argument('--start',type=int,default=1)
     p.add_argument('--limit',type=int)
+    p.add_argument('--decision',type=Path,help='用户批准的 workflow decision.json；正式输出必填')
+    return p
+
+
+if __name__=='__main__':
+    p = build_parser()
     try:
         args = p.parse_args()
         if args.raw:
