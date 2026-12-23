@@ -1,10 +1,13 @@
 """Measure every readable frame; never exclude, move or modify an original."""
 
-import argparse, hashlib, math
+import argparse
+import csv
+import hashlib
+import math
 from datetime import datetime
 from pathlib import Path
 from frames import Frames, cv, np, gray, save, dump
-from detect import stars, tracks, classify
+from detect import stars, tracks, classify, evidence
 from preflight import run
 import json
 from scipy.ndimage import median_filter
@@ -56,6 +59,21 @@ def interval(a, b):
         ).total_seconds()
     except (KeyError, ValueError):
         return None
+
+
+def region_stats(rgb, box):
+    x, y, width, height = box
+    view = rgb[y : y + height, x : x + width]
+    if view.size == 0:
+        raise ValueError("测光区域为空")
+    luma = cv.cvtColor(view, cv.COLOR_RGB2GRAY)
+    return {
+        "box": list(box),
+        "luma_srgb_percentiles": [
+            round(float(value), 2) for value in np.percentile(luma, [50, 90, 99, 99.9])
+        ],
+        "clipped_fraction": float((luma >= 253).mean()),
+    }
 
 
 def plans(rows):
@@ -230,10 +248,19 @@ def survey(a):
         dust += (
             cv.GaussianBlur(g, (0, 0), 3).astype("f") - cv.GaussianBlur(g, (0, 0), 12)
         ) < -8
-        x, y, b, c = a.roi or (0, 0, w, h)
-        if min(x, y) < 0 or min(b, c) < 4 or x + b > w or y + c > h:
-            raise ValueError("测光选区超出代理画面")
+        regions = {"frame" if a.roi is None else "selected": a.roi or (0, 0, w, h)}
+        named = {name: tuple(map(int, box)) for name, *box in (a.roi_region or [])}
+        if len(named) != len(a.roi_region or []) or set(named) & set(regions):
+            raise ValueError("测光区域名称必须唯一")
+        regions.update(named)
+        for name, (x, y, width, height) in regions.items():
+            if not name or min(x, y) < 0 or min(width, height) < 4 or x + width > w or y + height > h:
+                raise ValueError("测光选区超出代理画面或小于 4 像素")
+        metrics = {name: region_stats(rgb, box) for name, box in regions.items()}
+        r["regions"] = metrics
+        x, y, b, c = regions["frame"] if "frame" in regions else regions["selected"]
         roi = rgb[y : y + c, x : x + b].reshape(-1, 3).astype("f") / 255
+        r["roi"] = [x, y, b, c]
         med = np.median(roi, axis=0)
         light = np.mean(
             np.where(med < 0.04045, med / 12.92, ((med + 0.055) / 1.055) ** 2.4)
@@ -249,6 +276,12 @@ def survey(a):
             clip=float((g >= 253).mean()),
             motion=0.0,
         )
+        r["roi_luma_p50_p90_p99_p999"] = [
+            *metrics["frame" if "frame" in metrics else "selected"]["luma_srgb_percentiles"]
+        ]
+        r["roi_luma_clipped_fraction"] = metrics[
+            "frame" if "frame" in metrics else "selected"
+        ]["clipped_fraction"]
         r["warmth"] = float(med[0] - med[2])
         r["saturation"] = float(np.median(roi.max(1) - roi.min(1)))
         r["lights"] = float((g > 180).mean())
@@ -299,6 +332,36 @@ def survey(a):
         dump(seq.out / "errors.json", rows)
         raise ValueError("没有可用画面，见 errors.json")
     classify(rows)
+    interval_rows = []
+    for i, (left, right, elapsed) in enumerate(zip(rows, rows[1:], dates)):
+        try:
+            exposure = float(left["exif"]["ExposureTime"])
+        except (KeyError, TypeError, ValueError):
+            exposure = None
+        idle = elapsed - exposure if elapsed is not None and exposure is not None else None
+        interval_rows.append(
+            dict(
+                from_frame=left["frame"],
+                from_file=left["file"],
+                to_frame=right["frame"],
+                to_file=right["file"],
+                elapsed_seconds=elapsed,
+                previous_exposure_seconds=exposure,
+                idle_seconds=idle,
+                segment_changed=left["segment"] != right["segment"],
+                nonpositive=elapsed is not None and elapsed <= 0,
+                gap=elapsed is not None and elapsed > max(typical * 2.5, 2),
+                settings_ev_step=(
+                    round(settings(right["exif"]) - settings(left["exif"]), 5)
+                    if settings(left["exif"]) is not None and settings(right["exif"]) is not None
+                    else None
+                ),
+            )
+        )
+    with (seq.out / "intervals.csv").open("x", encoding="utf8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=interval_rows[0].keys())
+        writer.writeheader()
+        writer.writerows(interval_rows)
     from itertools import groupby
 
     for _, group in groupby(rows, key=lambda r: r["segment"]):
@@ -331,13 +394,16 @@ def survey(a):
             wb=seq.wb,
             sky=a.sky,
             rows=rows,
+            intervals=interval_rows,
+            event_evidence=evidence(rows),
             highlights=[r["frame"] for r in highlights[:20]],
             unreadable=len(rows) - count,
         ),
     )
-    from reports import report
+    from reports import audit_csv, report
 
     report(seq.out, rows, w, h)
+    audit_csv(seq.out, rows)
     sheet(seq, rows, True, a.width)
     sheet(seq, rows, False, a.width)
     from reports import storyboard
@@ -354,6 +420,7 @@ if __name__ == "__main__":
     p.add_argument("--width", type=int, default=1920)
     p.add_argument("--sky", type=float, default=1)
     p.add_argument("--roi", type=int, nargs=4)
+    p.add_argument("--roi-region", type=str, nargs=5, action="append", metavar=("NAME", "X", "Y", "W", "H"))
     p.add_argument("--linear", action="store_true", help="已确认线性 16 位 RGB TIFF")
     a = p.parse_args()
     if not 0 < a.sky <= 1 or a.width < 0:

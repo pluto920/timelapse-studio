@@ -44,7 +44,7 @@ def tracks(prev, g, nxt, sky):
         return []
     found = []
     for x, y, u, v in sorted(
-        lines.reshape(-1, 4).tolist(), key=lambda l: -np.hypot(l[2] - l[0], l[3] - l[1])
+        lines.reshape(-1, 4).tolist(), key=lambda line: -np.hypot(line[2] - line[0], line[3] - line[1])
     )[:300]:
         size = np.hypot(u - x, v - y)
         unit = np.array([u - x, v - y]) / size
@@ -108,3 +108,47 @@ def classify(rows):
                 float(np.degrees(np.arctan2(*e.pop("dir")[::-1])) % 180), 2
             )
             e.pop("mid")
+
+
+def evidence(rows):
+    """Make candidate evidence portable across agents without claiming classification is truth."""
+    output = []
+    for index, row in enumerate(rows):
+        previous = rows[index - 1] if index else None
+        following = rows[index + 1] if index + 1 < len(rows) else None
+
+        def same_segment_readable(neighbor):
+            return (
+                neighbor is not None
+                and neighbor.get("segment") == row["segment"]
+                and "error" not in neighbor
+            )
+
+        for event in row.get("events", []):
+            output.append(
+                dict(
+                    event_id=event["id"],
+                    kind=event["kind"],
+                    frame=row["frame"],
+                    source_file=row["file"],
+                    capture_time=row.get("exif", {}).get("DateTimeOriginal"),
+                    source_sha256=row.get("sha256"),
+                    segment=row["segment"],
+                    proxy_line=event["line"],
+                    length_proxy_px=event["length"],
+                    orientation_deg=event["angle_deg"],
+                    strength_proxy=event["strength"],
+                    dashed_sections=event["dashes"],
+                    same_segment_previous=same_segment_readable(previous),
+                    same_segment_next=same_segment_readable(following),
+                    alternative_explanations=[],
+                    review_status="待摄影师复核",
+                )
+            )
+    return dict(
+        schema_version=1,
+        coordinate_system="代理图像像素，原点在左上；坐标受 --width 影响",
+        event_count=len(output),
+        classification_note="自动线段及相邻帧候选；不可单独证明流星、卫星、飞机或其他成因。",
+        events=output,
+    )

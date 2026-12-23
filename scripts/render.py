@@ -61,8 +61,10 @@ def render(a):
     for target in (a.output,a.proof):
         if target:
             outside(a.folder,target)
-    if a.output:a.output=a.output.resolve()
-    if a.proof:a.proof=a.proof.resolve()
+    if a.output:
+        a.output = a.output.resolve()
+    if a.proof:
+        a.proof = a.proof.resolve()
     if a.mbps is not None and (not a.output or a.output.suffix!='.mp4' or not math.isfinite(a.mbps) or a.mbps<0.001):
         raise ValueError('--mbps 只用于 HEVC MP4，目标平均码率至少 0.001 Mbps。ProRes HQ 由档位决定码率')
     if a.order and not a.bracket:
@@ -96,9 +98,10 @@ def render(a):
     w,h = SIZES[a.size] or original
     source_size = original
     shifts = {}
+    alignment_report = None
     if a.stabilize:
         import align
-        shifts,source_size = align.measure(frames,sequence,original)
+        shifts,source_size,alignment_report = align.measure(frames,sequence,original,True)
     if w%2 or h%2:
         raise ValueError('请使用偶数宽高或固定分辨率')
     master = out.suffix == '.mov'
@@ -172,6 +175,7 @@ def render(a):
             details['actual_mbps'] = actual
             if shifts:
                 details.update(crop=source_size,offsets_yx={p.name:v for p,v in shifts.items()})
+                details['alignment_report'] = alignment_report
             log.write_text(json.dumps(details,default=str,ensure_ascii=False,indent=2))
         outside(a.folder,out)
         os.link(video,out)

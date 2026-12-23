@@ -61,6 +61,12 @@ Agent 先做只读预检，报告素材、电脑、缺项和建议。回复处�
 
     .venv/bin/python -B scripts/survey.py "/照片/机位A" "/输出/分析A" --raw --sky 0.70
 
+需要比较天空和地景时，可在代理图上定义多个固定区域。坐标原点在左上，宽高单位是代理像素。代理宽度默认为 1920，因此先用一张联系表确认区域位置。
+
+    .venv/bin/python -B scripts/survey.py "/照片/机位A" "/输出/分析ROI" --raw --sky 0.70 --width 1920 --roi-region sky 0 0 1920 700 --roi-region ground 0 700 1920 380
+
+分析目录会包含 `intervals.csv`（逐对 EXIF 间隔和曝光差）、`events.csv`（待复核轨迹）、`roi-metrics.csv`（每个命名区域的灰度分位数及代理剪切比例）和 `context-*.png`（前、中、后帧与未配准差分提示）。事件坐标对应代理像素。各报告互相补充，候选需回看原片。使用 `--stabilize` 导出视频时，旁侧 JSON 也会记录局部配准支持度和裁切情况。
+
 先看 events-*.png 的候选，再查 context-*.png 的相邻帧，最后用 survey.json 对照原始文件名。没有 events 图可能是没有检测到候选。edit.json 的 unexamined 是三帧差分无法覆盖的首尾等位置，不能当作没有流星。
 
 **创作**。只运行你需要的命令。编号从 1 开始，轨迹 ID 与照片帧号不同。流星合成示例假设已核实事件 1 且第 2 帧是干净底图；请按自己的结果调整。

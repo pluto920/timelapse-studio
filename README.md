@@ -6,7 +6,7 @@ Timelapse Studio 是面向摄影师的本地 AI Agent Skill。告诉它你拍了
 
 对于常见的固定机位延时，你可以直接从照片序列交付视频，省去在多款软件之间反复导入、同步参数、导出中间文件和手动转码的步骤。摄影师把时间留给三个判断：选哪一段、画面该是什么样、试片是否符合预期。
 
-[安装](docs/INSTALL.md) · [第一次使用](docs/USAGE.md) · [14 个模块 / 100 项功能清单](docs/FEATURES.md) · [摄影算法与限制](references/photography.md)
+[安装](docs/INSTALL.md) · [第一次使用](docs/USAGE.md) · [15 个模块 / 106 项功能清单](docs/FEATURES.md) · [摄影算法与限制](references/photography.md)
 
 > **超低成本的本地延时后期**<br>
 > 作者用 DeepSeek 驱动 Agent 完成一次延时视频制作，反馈模型调用费约 **¥0.20（一条视频，两毛钱）**。这是一次个人使用记录，未做统一规格基准测试。实际费用取决于模型价格、对话长度、视觉输入和重试次数，不含电脑、电费、存储及订阅。直接运行本地脚本无需模型 API。
