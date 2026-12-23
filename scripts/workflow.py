@@ -224,6 +224,7 @@ def main():
     v = sub.add_parser("validate-decision"); v.add_argument("decision", type=Path); v.add_argument("--source", type=Path); v.add_argument("--settings", type=Path)
     h = sub.add_parser("hash"); h.add_argument("path", type=Path)
     q = sub.add_parser("quality"); q.add_argument("source", type=Path); q.add_argument("--output", type=Path); q.add_argument("--width", type=int, default=320)
+    b = sub.add_parser("analyze"); b.add_argument("kind", choices=["segment", "stabilize", "hdr-motion", "interpolation", "raw-compatibility"]); b.add_argument("source", type=Path); b.add_argument("--output", type=Path); b.add_argument("--width", type=int, default=480)
     args = parser.parse_args()
     try:
         if args.command == "doctor":
@@ -239,6 +240,11 @@ def main():
         if args.command == "quality":
             result = quality_report(args.source, args.output, args.width)
             print(json.dumps({"folder": result["folder"], "frames": result["count"], "anomalies": len(result["anomalies"]), "report": str(args.output.resolve()) if args.output else None}, ensure_ascii=False)); return 0
+        if args.command == "analyze":
+            from second_batch import _check_width, functions
+            _check_width(args.width)
+            result = functions[args.kind](args.source, args.output, args.width)
+            print(json.dumps({"kind": result["kind"], "report": str(args.output.resolve()) if args.output else None, "available": result.get("available", True)}, ensure_ascii=False)); return 0
         if args.command == "create-decision":
             source = args.source.resolve(strict=True); destination = args.destination.absolute()
             if destination.exists() or destination.is_symlink() or not destination.parent.is_dir(): raise ValueError("decision 输出必须是新文件，且父目录已存在")
