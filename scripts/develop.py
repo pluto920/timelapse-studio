@@ -8,6 +8,7 @@ from datetime import datetime
 import numpy as np
 from PIL import Image, ImageDraw
 import rawpy
+from algorithms import deflicker_corrections, source_key
 
 EXTENSIONS = {'.dng','.nef','.nrw','.cr2','.cr3','.arw','.raf','.rw2','.orf','.pef','.srw','.3fr','.iiq'}
 
@@ -118,6 +119,14 @@ class Sequence:
         print('参考帧',self.ref.name,'整组白平衡',self.wb,'原尺寸',self.size,'曝光',a.ev,'EV')
         self.stats = []
         self.correction = {}
+        self.hdr_reports = {}
+        self.meter_report = None
+        self.cache_settings = dict(raw=True, algorithm='hdr-alignmtb-ecc-v1', pq=bool(a.pq), peak=int(a.peak),
+                                   bracket=a.bracket, order=a.order, reference=int(a.reference),
+                                   gray=a.gray, ev=float(a.ev), key=a.key,
+                                   deflicker=int(a.deflicker), start=int(a.start), limit=a.limit,
+                                   frame_paths=[str(path) for path in paths],
+                                   frame_hashes={str(path): hashlib.sha256(path.read_bytes()).hexdigest() for path in paths})
 
     def group(self,paths,n):
         if len(paths)%n:
@@ -161,13 +170,12 @@ class Sequence:
                     raise ValueError('无法从该传感器采样绿色通道')
                 level = max(1,float(np.median(green)))/(raw.white_level-raw.black_level_per_channel[1])
                 light.append(np.log2(level)+self.exposure[path])
-        for i,path in enumerate(frames):
-            span = min(radius,i,len(frames)-1-i)
-            window = np.array(light[i-span:i+span+1])
-            center = np.median(window)
-            stable = window[abs(window-center)<=0.5]
-            shift = np.mean(stable)-light[i] if abs(light[i]-center)<=0.5 else 0
-            self.correction[path] = float(np.clip(shift,-0.25,0.25))
+        correction, trend, residual = deflicker_corrections(light, radius)
+        self.correction = {path: float(value) for path, value in zip(frames, correction)}
+        self.meter_report = dict(method='robust local linear trend', window=2*radius+1,
+                                 max_abs_correction_ev=float(np.max(np.abs(correction))),
+                                 residual_p95_ev=float(np.percentile(np.abs(residual), 95)),
+                                 trend_ev=trend.tolist(), corrections_ev=correction.tolist())
 
     def decode(self,raw):
         if signature(raw)!=self.sig:
@@ -196,7 +204,17 @@ class Sequence:
         merged = base.copy()
         for other,ratio in self.groups[path][1:]:
             alt,_ = self.read(other)
-            dy,dx = align.offset(reference,align.tiles(alt),other)
+            hdr = align.hdr_register(rgb, alt)
+            valid_mask = None
+            if hdr is not None:
+                aligned, valid, hdr_report = hdr
+                alt = aligned
+                valid_mask = valid
+                self.hdr_reports.setdefault(path.name, []).append(dict(file=other.name, **hdr_report))
+                dy, dx = 0, 0
+            else:
+                self.hdr_reports.setdefault(path.name, []).append(dict(file=other.name, method='integer phase correlation fallback'))
+                dy,dx = align.offset(reference,align.tiles(alt),other)
             h,w = rgb.shape[:2]
             if abs(dy)>h*0.04 or abs(dx)>w*0.04:
                 raise ValueError('组内位移过大，无法融合')
@@ -207,19 +225,22 @@ class Sequence:
                 src = alt[y+dy:end+dy,left+dx:right+dx].astype('f')*scale
                 peak = base[region].max(axis=2)
                 candidate = src/ratio
+                valid_region = valid_mask[y:end, left:right] if valid_mask is not None else None
                 if ratio<1:
                     weight = np.clip((peak-0.72)/0.24,0,1)*np.clip((1-src.max(axis=2))/0.15,0,1)
                     weight *= candidate.max(axis=2)>=peak*0.8
                 else:
                     weight = np.clip((0.20-peak)/0.16,0,1)*np.clip((0.90-src.max(axis=2))/0.15,0,1)
                     weight *= abs(candidate-base[region]).max(axis=2)<0.02+0.2*peak
+                if valid_region is not None:
+                    weight *= valid_region
                 merged[region] += (candidate-merged[region])*weight[:,:,None]
             del alt
         return merged
 
     def develop(self,path):
         if self.cache_dir is not None:
-            key = hashlib.sha256(bytes(path.absolute())).hexdigest()
+            key = source_key(path, self.cache_settings)
             entry = self.cache_dir / (key+'.rgb16')
             try:
                 with entry.open('rb') as file:

@@ -17,6 +17,16 @@ def outside(folder, target, allow_output_root=False):
         raise ValueError("输出路径指向素材文件夹内部")
 
 
+def existing_state(folder, target, allow_output_root=False):
+    """Validate an existing state file without permitting replacement."""
+    root = Path(folder).resolve(strict=True)
+    dest = Path(target)
+    if dest.is_symlink() or not dest.is_file():
+        raise ValueError("状态文件必须是已存在的普通文件")
+    if dest.resolve().is_relative_to(root) and (not allow_output_root or not dest.resolve().is_relative_to(root / '延时摄影工作流输出')):
+        raise ValueError("状态文件必须位于素材目录外")
+
+
 def fresh(folder, dest):
     outside(folder, dest)
     dest = dest.resolve()

@@ -4,6 +4,56 @@ import numpy as np
 from scipy import fft
 
 
+def hdr_register(reference, current, minimum_cc=0.75):
+    """Use OpenCV AlignMTB plus ECC for a conservative HDR registration."""
+    try:
+        import cv2 as cv
+    except ImportError:
+        return None
+    if (reference.shape != current.shape or reference.ndim != 3 or reference.shape[2] != 3
+            or reference.shape[0] < 16 or reference.shape[1] < 16
+            or not np.isfinite(reference).all() or not np.isfinite(current).all()):
+        return None
+    ref = cv.cvtColor(reference, cv.COLOR_RGB2GRAY)
+    cur = cv.cvtColor(current, cv.COLOR_RGB2GRAY)
+    def proxy(image):
+        image = image.astype('f4')
+        lo, hi = np.percentile(image, (1, 99))
+        return np.clip((image - lo) / max(hi - lo, 1), 0, 1)
+    ref = proxy(ref); cur = proxy(cur)
+    ref8 = np.rint(ref * 255).astype('u1')
+    cur8 = np.rint(cur * 255).astype('u1')
+    try:
+        aligner = cv.createAlignMTB(max_bits=6, exclude_range=4, cut=True)
+        shift = aligner.calculateShift(ref8, cur8)
+        initial = np.array([[1, 0, shift[0]], [0, 1, shift[1]]], dtype='f4')
+        cc, warp = cv.findTransformECC(
+            ref, cur, initial, cv.MOTION_EUCLIDEAN,
+            (cv.TERM_CRITERIA_EPS | cv.TERM_CRITERIA_COUNT, 80, 1e-5),
+            None, 1,
+        )
+    except cv.error:
+        return None
+    if not np.isfinite(cc) or cc < minimum_cc or not np.isfinite(warp).all():
+        return None
+    determinant = float(np.linalg.det(warp[:, :2]))
+    valid_fraction = None
+    if not 0.98 < determinant < 1.02 or np.max(np.abs(warp[:, :2] - np.eye(2))) > 0.08:
+        return None
+    h, w = reference.shape[:2]
+    result = cv.warpAffine(current, warp, (w, h), flags=cv.INTER_LINEAR | cv.WARP_INVERSE_MAP,
+                           borderMode=cv.BORDER_CONSTANT)
+    valid = cv.warpAffine(np.ones((h, w), dtype='u1'), warp, (w, h),
+                          flags=cv.INTER_NEAREST | cv.WARP_INVERSE_MAP,
+                          borderMode=cv.BORDER_CONSTANT).astype(bool)
+    valid_fraction = float(valid.mean())
+    if valid_fraction < 0.92:
+        return None
+    return result, valid, dict(method='OpenCV AlignMTB + ECC Euclidean', correlation=float(cc),
+                               determinant=determinant, warp=warp.tolist(),
+                               valid_fraction=valid_fraction)
+
+
 def photo(path,size):
     data = subprocess.check_output(['ffmpeg','-v','error','-i',str(path),'-frames:v','1',
                                     '-pix_fmt','rgb48le','-f','rawvideo','-'])

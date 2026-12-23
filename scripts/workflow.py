@@ -202,13 +202,18 @@ def doctor(skill, profile="sdr"):
                 pass
     capabilities = {"zscale": "zscale" in filters, "libx265": "libx265" in encoders, "prores_ks": "prores_ks" in encoders, "minterpolate": "minterpolate" in filters}
     required_tools = ["ffmpeg", "ffprobe"]
-    required_modules = ["PIL", "numpy", "cv2"]
+    required_modules = ["PIL", "numpy"]
     required_caps = ["zscale", "libx265", "prores_ks"]
     if profile in {"raw", "astro"}:
         required_tools.append("exiftool"); required_modules += ["scipy", "rawpy"]
     if profile == "astro": required_modules += ["ephem", "psd_tools"]
-    ready = all(paths.values()) and all(tools[x] for x in required_tools) and all(modules[x] for x in required_modules) and any(capabilities[x] for x in required_caps)
-    return {"profile": profile, "python": sys.version.split()[0], "python_executable": sys.executable, "paths": paths, "tools": tools, "modules": modules, "ffmpeg": capabilities, "ready": ready}
+    ready = all(paths.values()) and all(tools[x] for x in required_tools) and all(modules[x] for x in required_modules) and all(capabilities[x] for x in required_caps)
+    return {"profile": profile, "python": sys.version.split()[0], "python_executable": sys.executable, "paths": paths, "tools": tools, "modules": modules, "ffmpeg": capabilities, "optional": {"cv2_hdr_alignment": modules.get("cv2", False)}, "ready": ready}
+
+
+def quality_report(source, output=None, width=320):
+    from quality import inspect
+    return inspect(source, output, width)
 
 
 def main():
@@ -218,6 +223,7 @@ def main():
     c = sub.add_parser("create-decision"); c.add_argument("--source", type=Path, required=True); c.add_argument("--destination", type=Path, required=True); c.add_argument("--purpose", required=True); c.add_argument("--stage", choices=["preview", "delivery"], required=True); c.add_argument("--approved-by-user", action="store_true"); c.add_argument("--render-args", nargs=argparse.REMAINDER, required=True)
     v = sub.add_parser("validate-decision"); v.add_argument("decision", type=Path); v.add_argument("--source", type=Path); v.add_argument("--settings", type=Path)
     h = sub.add_parser("hash"); h.add_argument("path", type=Path)
+    q = sub.add_parser("quality"); q.add_argument("source", type=Path); q.add_argument("--output", type=Path); q.add_argument("--width", type=int, default=320)
     args = parser.parse_args()
     try:
         if args.command == "doctor":
@@ -230,6 +236,9 @@ def main():
             with args.path.open("rb") as stream:
                 for block in iter(lambda: stream.read(1024 * 1024), b""): digest.update(block)
             print(json.dumps({"path": str(args.path.resolve()), "sha256": digest.hexdigest()}, ensure_ascii=False)); return 0
+        if args.command == "quality":
+            result = quality_report(args.source, args.output, args.width)
+            print(json.dumps({"folder": result["folder"], "frames": result["count"], "anomalies": len(result["anomalies"]), "report": str(args.output.resolve()) if args.output else None}, ensure_ascii=False)); return 0
         if args.command == "create-decision":
             source = args.source.resolve(strict=True); destination = args.destination.absolute()
             if destination.exists() or destination.is_symlink() or not destination.parent.is_dir(): raise ValueError("decision 输出必须是新文件，且父目录已存在")

@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 from fractions import Fraction
 from PIL import Image
-from guard import outside
+from guard import existing_state, outside
 
 SIZES = {'original': None, '1080p': (1920,1080), '4k': (3840,2160),
          '6k': (6144,3456), '8k': (7680,4320)}
@@ -104,8 +104,11 @@ def render(a):
     if gaps and not a.allow_gaps:
         raise ValueError('请确认编号跳变，允许按现有照片连续合成时加 --allow-gaps')
     out = a.output.absolute()
+    if sequence:
+        sequence.cache_dir = out.parent / '.timelapse-cache'
     if out.exists() or out.is_symlink() or out.suffix not in ('.mov','.mp4'):
         raise ValueError('请指定未使用的 .mov 或 .mp4 文件名')
+    job = None
     if a.start < 1 or (a.limit is not None and a.limit < 2):
         raise ValueError('起始序号从 1 开始，至少选两张')
     frames = paths[a.start-1:][:a.limit]
@@ -149,56 +152,82 @@ def render(a):
     quality = ['-b:v',f'{a.mbps:.3f}M'] if a.mbps else ['-crf','18']
     codec = (['-c:v','prores_ks','-profile:v','3'] if master else
              ['-c:v','libx265',*quality,'-tag:v','hvc1','-x265-params','log-level=error'])
-    with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
-        if sequence or shifts:
-            report = out.with_suffix(out.suffix+'.json')
-            if report.exists() or report.is_symlink():
-                raise ValueError('同名显影记录已存在')
-            inputs = ['-f','rawvideo','-pixel_format','rgb48le','-video_size',f'{source_size[0]}x{source_size[1]}','-i','pipe:0']
+    if a.job:
+        from checkpoint import Job
+        decision = json.loads(a.decision.read_text(encoding='utf8'))
+        job_path = a.job.resolve()
+        if job_path.exists():
+            existing_state(a.folder, job_path, allow_output_root=True)
         else:
-            for i,p in enumerate(frames):
-                os.symlink(p,Path(tmp)/f'{i:08d}.{ext}')
-            inputs = ['-i',str(Path(tmp)/('%08d.'+ext))]
-        video = Path(tmp)/('video'+out.suffix)
-        cmd = ['ffmpeg','-v','error','-stats','-nostdin','-xerror','-framerate',str(a.fps),
-               *inputs,'-vf',','.join(filters),'-fps_mode','passthrough',
-               *codec,'-color_primaries',prim,'-color_trc',trc,'-colorspace',matrix,'-color_range','tv',str(video)]
-        if sequence:
-            sequence.meter(frames)
-        if sequence or shifts:
-            with subprocess.Popen(cmd,stdin=subprocess.PIPE) as process:
-                with process.stdin as pipe:
-                    for path in frames:
-                        rgb = sequence.develop(path) if sequence else align.photo(path,original)
-                        if shifts:
-                            rgb = align.crop(rgb,shifts[path],source_size)
-                        pipe.write(memoryview(rgb).cast('B'))
-                        del rgb
-                if process.wait():
-                    raise ValueError('图像序列编码失败')
-        else:
-            subprocess.run(cmd,check=True)
-        s = json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-of','json',str(video)]))['streams'][0]
-        expected = dict(width=w,height=h,nb_frames=str(count),pix_fmt=pix,color_transfer=trc,
+            outside(a.folder, job_path, allow_output_root=True)
+        job = Job(job_path, decision['source_manifest'], vars(a))
+        if job.complete_stage('render'):
+            raise ValueError('job 已完成；请更换新的输出文件和 job 文件，避免覆盖既有交付')
+        job.start('render')
+    try:
+        with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
+            if sequence or shifts:
+                report = out.with_suffix(out.suffix+'.json')
+                if report.exists() or report.is_symlink():
+                    raise ValueError('同名显影记录已存在')
+                inputs = ['-f','rawvideo','-pixel_format','rgb48le','-video_size',f'{source_size[0]}x{source_size[1]}','-i','pipe:0']
+            else:
+                for i,p in enumerate(frames):
+                    os.symlink(p,Path(tmp)/f'{i:08d}.{ext}')
+                inputs = ['-i',str(Path(tmp)/('%08d.'+ext))]
+            video = Path(tmp)/('video'+out.suffix)
+            cmd = ['ffmpeg','-v','error','-stats','-nostdin','-xerror','-framerate',str(a.fps),
+                   *inputs,'-vf',','.join(filters),'-fps_mode','passthrough',
+                   *codec,'-color_primaries',prim,'-color_trc',trc,'-colorspace',matrix,'-color_range','tv',str(video)]
+            if sequence:
+                sequence.meter(frames)
+            if sequence or shifts:
+                with subprocess.Popen(cmd,stdin=subprocess.PIPE) as process:
+                    with process.stdin as pipe:
+                        for path in frames:
+                            rgb = sequence.develop(path) if sequence else align.photo(path,original)
+                            if shifts:
+                                rgb = align.crop(rgb,shifts[path],source_size)
+                            pipe.write(memoryview(rgb).cast('B'))
+                            del rgb
+                    if process.wait():
+                        raise ValueError('图像序列编码失败')
+            else:
+                subprocess.run(cmd,check=True)
+            s = json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-of','json',str(video)]))['streams'][0]
+            expected = dict(width=w,height=h,nb_frames=str(count),pix_fmt=pix,color_transfer=trc,
                         color_space=matrix,color_primaries=prim,profile='HQ' if master else 'Main 10')
-        if any(s.get(k)!=v for k,v in expected.items()) or Fraction(s['avg_frame_rate'])!=rate or abs(float(s['duration'])-count/rate)>0.001:
-            raise ValueError('导出核验失败 '+str({k:s.get(k) for k in [*expected,'avg_frame_rate','duration']}))
-        actual = round(int(s['bit_rate'])/1e6,3) if str(s.get('bit_rate')).isdigit() else None
-        print('目标平均 Mbps',a.mbps or ('ProRes HQ' if master else 'CRF 18'),'实测视频平均 Mbps',actual)
-        if sequence or shifts:
-            log = Path(tmp)/'report.json'
-            details = sequence.report(frames) if sequence else dict(settings=vars(a))
-            details['actual_mbps'] = actual
-            if shifts:
-                details.update(crop=source_size,offsets_yx={p.name:v for p,v in shifts.items()})
-                details['alignment_report'] = alignment_report
-            log.write_text(json.dumps(details,default=str,ensure_ascii=False,indent=2))
-        outside(a.folder,out)
-        os.link(video,out)
-        if sequence or shifts:
-            outside(a.folder,report)
-            os.link(log,report)
-        print(out,expected,rate,'fps',s['duration'],'秒')
+            if any(s.get(k)!=v for k,v in expected.items()) or Fraction(s['avg_frame_rate'])!=rate or abs(float(s['duration'])-count/rate)>0.001:
+                raise ValueError('导出核验失败 '+str({k:s.get(k) for k in [*expected,'avg_frame_rate','duration']}))
+            actual = round(int(s['bit_rate'])/1e6,3) if str(s.get('bit_rate')).isdigit() else None
+            print('目标平均 Mbps',a.mbps or ('ProRes HQ' if master else 'CRF 18'),'实测视频平均 Mbps',actual)
+            if sequence or shifts:
+                log = Path(tmp)/'report.json'
+                details = sequence.report(frames) if sequence else dict(settings=vars(a))
+                if sequence and getattr(sequence, 'meter_report', None):
+                    details['deflicker_report'] = sequence.meter_report
+                if sequence and getattr(sequence, 'hdr_reports', None):
+                    details['hdr_alignment_report'] = sequence.hdr_reports
+                details['actual_mbps'] = actual
+                if job:
+                    details['job'] = str(job.path)
+                if shifts:
+                    details.update(crop=source_size,offsets_yx={p.name:v for p,v in shifts.items()})
+                    details['alignment_report'] = alignment_report
+                log.write_text(json.dumps(details,default=str,ensure_ascii=False,indent=2))
+            outside(a.folder,out)
+            os.link(video,out)
+            if sequence or shifts:
+                outside(a.folder,report)
+                os.link(log,report)
+            if job:
+                job.complete('render', [out, *( [report] if sequence or shifts else [] )],
+                         {'frames': len(frames), 'fps': rate, 'size': [w, h]})
+            print(out,expected,rate,'fps',s['duration'],'秒')
+    except Exception as exc:
+        if job:
+            job.fail('render', f'{type(exc).__name__}: {exc}')
+        raise
 
 
 def build_parser():
@@ -228,6 +257,7 @@ def build_parser():
     p.add_argument('--start',type=int,default=1)
     p.add_argument('--limit',type=int)
     p.add_argument('--decision',type=Path,help='用户批准的 workflow decision.json；正式输出必填')
+    p.add_argument('--job',type=Path,help='可恢复任务状态文件；建议放在输出目录外或专用输出目录内')
     return p
 
 
