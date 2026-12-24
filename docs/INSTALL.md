@@ -4,7 +4,7 @@
 
 ## 客户端兼容与安装矩阵
 
-从 [最新版发布页](https://github.com/pluto920/timelapse-workflow/releases/latest) 下载 v0.4.0 的 timelapse-workflow.zip。上传时选择完整 ZIP；目录安装时解压到 timelapse-workflow 文件夹，确保 SKILL.md 与 scripts/ 直接位于该文件夹内。按所用客户端选择一种接入方式。
+从 [最新版发布页](https://github.com/pluto920/timelapse-workflow/releases/latest) 下载 v0.5.0 的 timelapse-workflow.zip。上传时选择完整 ZIP；目录安装时解压到 timelapse-workflow 文件夹，确保 SKILL.md 与 scripts/ 直接位于该文件夹内。按所用客户端选择一种接入方式。
 
 | 客户端 | 安装与调用 |
 |---|---|
@@ -68,4 +68,4 @@ Debian / Ubuntu 可用系统包 git、python3、python3-venv、ffmpeg、libimage
 
 ## 更新
 
-检查 git status，保留自己的修改；在干净的仓库里运行 git pull --ff-only，再使用同一个虚拟环境执行安装依赖和检查步骤。照片、生成报告及导出文件不应存放在技能目录内。v0.4.0 新增候选分段、运动模型、HDR 动态风险、补帧适用性和 RAW 兼容性报告；这些分析只读素材，不会自动改变原片或母版参数。
+检查 git status，保留自己的修改；在干净的仓库里运行 git pull --ff-only，再使用同一个虚拟环境执行安装依赖和检查步骤。照片、生成报告及导出文件不应存放在技能目录内。v0.5.0 新增序列清单、素材摘要核验和摄影师交付复核；v0.4.0 新增候选分段、运动模型、HDR 动态风险、补帧适用性和 RAW 兼容性报告；这些分析只读素材，不会自动改变原片或母版参数。
