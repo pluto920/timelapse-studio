@@ -5,7 +5,6 @@ import hashlib
 import importlib
 import json
 import math
-import platform
 import re
 import shutil
 import subprocess
@@ -13,10 +12,10 @@ import sys
 from pathlib import Path
 
 SCHEMA_VERSION = 1
-WORKFLOW_VERSION = "0.4.0"
+WORKFLOW_VERSION = "0.5.0"
 SIZES = {"original", "1080p", "4k", "6k", "8k"}
 OPTIONS = {
-    "output": None, "fps": 25, "mbps": None, "out_fps": None,
+    "output": None, "manifest": None, "fps": 25, "mbps": None, "out_fps": None,
     "size": "original", "fit": "pad", "smooth": "none", "deflicker": 0,
     "raw": False, "stabilize": False, "bracket": None, "order": None,
     "reference": 1, "gray": None, "proof": None, "key": None, "ev": 0.0,
@@ -33,6 +32,12 @@ def natural_paths(source, raw):
     exts = RAW_EXTENSIONS if raw else PHOTO_EXTENSIONS
     paths = [p for p in source.iterdir() if not p.name.startswith(".") and not p.is_symlink() and p.is_file() and p.suffix.lower() in exts]
     return sorted(paths, key=lambda p: ([int(x) if x.isdigit() else x.casefold() for x in re.split(r"([0-9]+)", p.name)], p.name))
+
+
+def manifest_paths(path):
+    from sequence import load
+    paths, data = load(path)
+    return paths, data
 
 
 def source_manifest(source, paths):
@@ -67,6 +72,10 @@ def canonical_options(value):
     if not isinstance(output, str) or not output.strip() or not Path(output).is_absolute():
         raise ValueError("output 必须是绝对输出文件路径")
     options["output"] = str(Path(output).resolve())
+    if options["manifest"] is not None:
+        if not isinstance(options["manifest"], str) or not Path(options["manifest"]).is_absolute():
+            raise ValueError("manifest 必须是绝对路径")
+        options["manifest"] = str(Path(options["manifest"]).resolve())
     if options["proof"] is not None:
         raise ValueError("正式输出决策不能同时指定 proof 联系表")
     if options["size"] not in SIZES or options["fit"] not in {"pad", "crop"} or options["smooth"] not in {"none", "blend", "motion"}:
@@ -161,7 +170,7 @@ def validate_decision(path, source, paths, options):
 
 def options_from_args(args):
     values = {key: getattr(args, key) for key in OPTIONS}
-    for key in ("output", "proof"):
+    for key in ("output", "manifest", "proof"):
         if values[key] is not None:
             values[key] = str(values[key].resolve())
     for key in ("gray", "order"):
@@ -211,20 +220,22 @@ def doctor(skill, profile="sdr"):
     return {"profile": profile, "python": sys.version.split()[0], "python_executable": sys.executable, "paths": paths, "tools": tools, "modules": modules, "ffmpeg": capabilities, "optional": {"cv2_hdr_alignment": modules.get("cv2", False)}, "ready": ready}
 
 
-def quality_report(source, output=None, width=320):
+def quality_report(source, output=None, width=320, manifest=None):
     from quality import inspect
-    return inspect(source, output, width)
+    return inspect(source, output, width, manifest)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     d = sub.add_parser("doctor"); d.add_argument("--skill", type=Path, default=Path(__file__).parent.parent); d.add_argument("--profile", choices=["sdr", "raw", "astro"], default="sdr")
-    c = sub.add_parser("create-decision"); c.add_argument("--source", type=Path, required=True); c.add_argument("--destination", type=Path, required=True); c.add_argument("--purpose", required=True); c.add_argument("--stage", choices=["preview", "delivery"], required=True); c.add_argument("--approved-by-user", action="store_true"); c.add_argument("--render-args", nargs=argparse.REMAINDER, required=True)
+    m = sub.add_parser("manifest"); m.add_argument("source", type=Path); m.add_argument("--raw", action="store_true"); m.add_argument("--output", type=Path, required=True)
+    r = sub.add_parser("review"); r.add_argument("video", type=Path); r.add_argument("--output", type=Path)
+    c = sub.add_parser("create-decision"); c.add_argument("--source", type=Path, required=True); c.add_argument("--manifest", type=Path); c.add_argument("--destination", type=Path, required=True); c.add_argument("--purpose", required=True); c.add_argument("--stage", choices=["preview", "delivery"], required=True); c.add_argument("--approved-by-user", action="store_true"); c.add_argument("--render-args", nargs=argparse.REMAINDER, required=True)
     v = sub.add_parser("validate-decision"); v.add_argument("decision", type=Path); v.add_argument("--source", type=Path); v.add_argument("--settings", type=Path)
     h = sub.add_parser("hash"); h.add_argument("path", type=Path)
-    q = sub.add_parser("quality"); q.add_argument("source", type=Path); q.add_argument("--output", type=Path); q.add_argument("--width", type=int, default=320)
-    b = sub.add_parser("analyze"); b.add_argument("kind", choices=["segment", "stabilize", "hdr-motion", "interpolation", "raw-compatibility"]); b.add_argument("source", type=Path); b.add_argument("--output", type=Path); b.add_argument("--width", type=int, default=480)
+    q = sub.add_parser("quality"); q.add_argument("source", type=Path); q.add_argument("--manifest", type=Path); q.add_argument("--output", type=Path); q.add_argument("--width", type=int, default=320)
+    b = sub.add_parser("analyze"); b.add_argument("kind", choices=["segment", "stabilize", "hdr-motion", "interpolation", "raw-compatibility"]); b.add_argument("source", type=Path); b.add_argument("--manifest", type=Path); b.add_argument("--output", type=Path); b.add_argument("--width", type=int, default=480)
     args = parser.parse_args()
     try:
         if args.command == "doctor":
@@ -237,13 +248,22 @@ def main():
             with args.path.open("rb") as stream:
                 for block in iter(lambda: stream.read(1024 * 1024), b""): digest.update(block)
             print(json.dumps({"path": str(args.path.resolve()), "sha256": digest.hexdigest()}, ensure_ascii=False)); return 0
+        if args.command == "manifest":
+            from sequence import create, write
+            destination = args.output.resolve()
+            written = write(create(args.source, args.raw), destination)
+            print(json.dumps({"manifest": str(written), "count": json.loads(written.read_text(encoding="utf8"))["count"]}, ensure_ascii=False)); return 0
+        if args.command == "review":
+            from review import inspect
+            result = inspect(args.video, args.output)
+            print(json.dumps({"video": result["video"], "review": str(args.output.resolve()) if args.output else None, "technical": result["technical"]}, ensure_ascii=False)); return 0
         if args.command == "quality":
-            result = quality_report(args.source, args.output, args.width)
+            result = quality_report(args.source, args.output, args.width, args.manifest)
             print(json.dumps({"folder": result["folder"], "frames": result["count"], "anomalies": len(result["anomalies"]), "report": str(args.output.resolve()) if args.output else None}, ensure_ascii=False)); return 0
         if args.command == "analyze":
             from second_batch import _check_width, functions
             _check_width(args.width)
-            result = functions[args.kind](args.source, args.output, args.width)
+            result = functions[args.kind](args.source, args.output, args.width, args.manifest)
             print(json.dumps({"kind": result["kind"], "report": str(args.output.resolve()) if args.output else None, "available": result.get("available", True)}, ensure_ascii=False)); return 0
         if args.command == "create-decision":
             source = args.source.resolve(strict=True); destination = args.destination.absolute()
@@ -255,14 +275,26 @@ def main():
             if parsed.folder.resolve(strict=True) != source or parsed.output is None or parsed.decision is not None:
                 raise ValueError("render-args 必须包含本素材目录和一个输出文件，且不能嵌套 decision")
             options = options_from_args(parsed)
-            paths = natural_paths(source, options["raw"]); manifest = source_manifest(source, paths)
+            if args.manifest:
+                paths, sequence_data = manifest_paths(args.manifest)
+                if Path(sequence_data["source"]).resolve() != source or (sequence_data["mode"] == "raw") != options["raw"]:
+                    raise ValueError("序列清单与本次素材或 RAW 设置不一致")
+                options["manifest"] = str(args.manifest.resolve())
+            else:
+                paths = natural_paths(source, options["raw"])
+            manifest = source_manifest(source, paths)
             payload = {"schema_version": SCHEMA_VERSION, "workflow_version": WORKFLOW_VERSION, "stage": args.stage, "purpose": args.purpose.strip(), "source_scope": [str(source)], "source_manifest": manifest, "selected_frames": selected_frames(options, len(paths)), "render_options": options, "approved_by_user": bool(args.approved_by_user)}
             validate_structure(payload)
             with destination.open("x", encoding="utf8") as stream: json.dump(payload, stream, ensure_ascii=False, indent=2)
             print(json.dumps({"created": str(destination.resolve()), "source_count": manifest["count"], "stage": args.stage}, ensure_ascii=False)); return 0
         data = json.loads(args.decision.resolve(strict=True).read_text(encoding="utf8")); options = validate_structure(data)
         root = args.source.resolve(strict=True) if args.source else Path(data["source_scope"][0]).resolve(strict=True)
-        paths = natural_paths(root, options["raw"])
+        if options.get("manifest"):
+            paths, manifest_data = manifest_paths(options["manifest"])
+            if Path(manifest_data["source"]).resolve() != root:
+                raise ValueError("decision 中的序列清单与素材根目录不一致")
+        else:
+            paths = natural_paths(root, options["raw"])
         if data["source_scope"] != [str(root)] or data["source_manifest"] != source_manifest(root, paths): raise ValueError("素材清单已变化或来源不匹配")
         if args.settings:
             requested = canonical_options(json.loads(args.settings.read_text(encoding="utf8")))

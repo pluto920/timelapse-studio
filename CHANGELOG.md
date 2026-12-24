@@ -1,5 +1,12 @@
 # 更新记录
 
+## 0.5.0 · 序列边界与摄影师交付复核
+
+- 增加只读 `sequence_manifest.json`：递归素材先形成明确序列边界，记录相对路径、文件大小和 SHA-256；后续分析和渲染可复用并核验清单。
+- `quality`、`segment`、`stabilize`、`hdr-motion`、`interpolation` 支持 `--manifest`，避免预检范围和实际处理范围不一致。
+- 增加 `workflow.py review`，把 ffprobe 技术核验与首尾帧、构图、去闪、HDR、运动边缘等摄影师目视检查分开记录。
+- 工作流协议由四阶段更新为五阶段；版本更新为 0.5.0。
+
 ## 0.4.0 · 算法增强与可恢复工作流
 
 - 增加统一工作流入口、用户批准的 delivery decision、素材内容哈希和正式导出门禁。

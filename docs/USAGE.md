@@ -22,6 +22,13 @@ Agent 先做只读预检，报告素材、电脑、缺项和建议。回复处�
 
     .venv/bin/python -B scripts/preflight.py "/照片/日落" --destination "/输出"
 
+预检递归看到的文件不等于会自动拼进视频。确认序列后，先生成不可覆盖的清单，后续命令都复用它：
+
+    .venv/bin/python -B scripts/workflow.py manifest "/照片/日落" --output "/输出/sequence_manifest.json"
+    .venv/bin/python -B scripts/workflow.py analyze segment "/照片/日落" --manifest "/输出/sequence_manifest.json" --output "/输出/segments.json"
+
+清单记录每张照片的相对路径、文件大小和 SHA-256。素材变化后清单会失效，必须重新预检和确认。
+
 **2. 确定试片区间**
 
 以同一机位 1,500 张 RAW 为例。先看预检有没有缺号、混拍或包围曝光。确认后，要求 Agent 选择快门变化前后各几秒，比较相同起点、相同帧率的两个版本。天空的自然变暗要保留，短时亮度跳变才是修正对象。
@@ -40,6 +47,12 @@ Agent 先做只读预检，报告素材、电脑、缺项和建议。回复处�
     .venv/bin/python -B scripts/render.py "/照片/日落" "/输出/原尺寸母版.mov" --raw --fps 25
 
 默认保持构图并加黑边。--fit crop 居中裁切。--deflicker 5 用于小幅亮度抖动。--stabilize 只处理固定机位平移，星空和流云可能误锁。--smooth motion --out-fps 50 适合部分运动，避免对星点直接补帧。--pq 用于 PQ 输出，RAW 与普通 SDR 照片的处理不同。包围曝光请先看 [分组规则](../SKILL.md#自动稳定和-hdr)。
+
+正式输出完成后生成摄影师检查表：
+
+    .venv/bin/python -B scripts/workflow.py review "/输出/观看版.mp4" --output "/输出/photographer_review.json"
+
+技术字段会自动读取；首尾帧、构图、去闪、HDR 接缝、运动边缘和平台裁切仍需目视确认。
 
 ### 怎么选码率
 

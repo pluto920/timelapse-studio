@@ -22,10 +22,16 @@ def scan(folder,a):
     if a.raw:
         import develop
         extensions = develop.EXTENSIONS
-    paths = sorted((p for p in folder.iterdir() if not p.is_symlink() and p.is_file() and not p.name.startswith('.')
-                    and p.suffix.lower() in extensions),
-                   key=lambda p: ([int(s) if s.isdigit() else s.casefold()
-                                   for s in re.split('([0-9]+)', p.name)], p.name))
+    if a.manifest:
+        from sequence import load
+        paths, manifest_data = load(a.manifest, folder)
+        if manifest_data['mode'] != ('raw' if a.raw else 'developed'):
+            raise ValueError('序列清单模式与 --raw 不一致')
+    else:
+        paths = sorted((p for p in folder.iterdir() if not p.is_symlink() and p.is_file() and not p.name.startswith('.')
+                        and p.suffix.lower() in extensions),
+                       key=lambda p: ([int(s) if s.isdigit() else s.casefold()
+                                       for s in re.split('([0-9]+)', p.name)], p.name))
     if len(paths) < 2:
         raise ValueError('所选类型至少需要两张照片')
     if a.raw:
@@ -235,6 +241,7 @@ def build_parser():
     p.add_argument('folder',type=Path)
     p.add_argument('output',type=Path,nargs='?',help='省略时仅检查，mov 母版，mp4 成片')
     p.add_argument('--output-dir',type=Path,help='输出目录；省略时使用素材根目录下的“延时摄影工作流输出”')
+    p.add_argument('--manifest',type=Path,help='已确认的只读序列清单')
     p.add_argument('--fps',type=int,default=25)
     p.add_argument('--mbps',type=float,help='HEVC 目标平均视频码率，单位 Mbps，省略用 CRF 18')
     p.add_argument('--out-fps',type=int)

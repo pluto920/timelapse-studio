@@ -17,9 +17,15 @@ def natural(paths):
     return sorted(paths, key=lambda p: ([int(x) if x.isdigit() else x.casefold() for x in re.split(r"([0-9]+)", p.name)], p.name))
 
 
-def photo_paths(folder):
+def photo_paths(folder, manifest=None):
     root = Path(folder).resolve(strict=True)
-    paths = [p for p in root.iterdir() if p.is_file() and not p.is_symlink() and not p.name.startswith(".") and p.suffix.lower() in PHOTO_EXTENSIONS]
+    if manifest:
+        from sequence import load
+        paths, data = load(manifest, root)
+        if data["mode"] != "developed":
+            raise ValueError("此分析需要 developed 代理清单；RAW 请先生成代理帧清单")
+    else:
+        paths = [p for p in root.iterdir() if p.is_file() and not p.is_symlink() and not p.name.startswith(".") and p.suffix.lower() in PHOTO_EXTENSIONS]
     if len(paths) < 2:
         raise ValueError("分析至少需要两张普通照片")
     return natural(paths)
@@ -43,8 +49,8 @@ def _change(a, b):
     return float(np.mean(np.abs(a - b)))
 
 
-def quality(folder, output=None, width=480):
-    paths = photo_paths(folder)
+def quality(folder, output=None, width=480, manifest=None):
+    paths = photo_paths(folder, manifest)
     rows, proxies = [], []
     for path in paths:
         rgb, gray = proxy(path, width)
@@ -73,8 +79,8 @@ def quality(folder, output=None, width=480):
     return _write(result, output)
 
 
-def segment(folder, output=None, width=320):
-    paths = photo_paths(folder)
+def segment(folder, output=None, width=320, manifest=None):
+    paths = photo_paths(folder, manifest)
     proxies = [proxy(path, width)[1] for path in paths]
     jumps = [0.] + [_change(proxies[i], proxies[i - 1]) for i in range(1, len(proxies))]
     baseline = max(float(np.median(jumps[1:])), 1e-5)
@@ -90,8 +96,8 @@ def segment(folder, output=None, width=320):
     return _write(result, output)
 
 
-def stabilization(folder, output=None, width=640, window=30):
-    paths = photo_paths(folder)
+def stabilization(folder, output=None, width=640, window=30, manifest=None):
+    paths = photo_paths(folder, manifest)
     try:
         import cv2 as cv
     except ImportError:
@@ -117,8 +123,8 @@ def stabilization(folder, output=None, width=640, window=30):
     return _write(result, output)
 
 
-def hdr_motion(folder, output=None, width=640):
-    paths = photo_paths(folder)
+def hdr_motion(folder, output=None, width=640, manifest=None):
+    paths = photo_paths(folder, manifest)
     if len(paths) < 2:
         raise ValueError("HDR 动态主体分析至少需要两张照片")
     a, ga = proxy(paths[0], width)
@@ -138,8 +144,8 @@ def hdr_motion(folder, output=None, width=640):
     return _write(result, output)
 
 
-def interpolation(folder, output=None, width=480):
-    paths = photo_paths(folder)
+def interpolation(folder, output=None, width=480, manifest=None):
+    paths = photo_paths(folder, manifest)
     images = [proxy(path, width)[1] for path in paths[:min(len(paths), 12)]]
     jumps = [_change(images[i], images[i - 1]) for i in range(1, len(images))]
     variation = float(np.std(jumps) / max(np.mean(jumps), 1e-6)) if jumps else 0.
@@ -154,7 +160,7 @@ def interpolation(folder, output=None, width=480):
     return _write(result, output)
 
 
-def raw_compatibility(folder, output=None, width=None):
+def raw_compatibility(folder, output=None, width=None, manifest=None):
     root = Path(folder).resolve(strict=True)
     paths = natural([p for p in root.iterdir() if p.is_file() and not p.is_symlink() and p.suffix.lower() in RAW_EXTENSIONS])
     result = {"schema_version": 1, "kind": "raw_compatibility", "folder": str(root), "files": [], "models": {}, "policy": "兼容性报告不等于厂商风格色彩还原承诺"}
@@ -206,10 +212,11 @@ def main():
     parser.add_argument("command", choices=["quality", "segment", "stabilize", "hdr-motion", "interpolation", "raw-compatibility"])
     parser.add_argument("folder", type=Path)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--manifest", type=Path, help="已确认的只读序列清单")
     parser.add_argument("--width", type=int, default=480)
     args = parser.parse_args()
     _check_width(args.width)
-    print(json.dumps(functions[args.command](args.folder, args.output, args.width), ensure_ascii=False, indent=2))
+    print(json.dumps(functions[args.command](args.folder, args.output, args.width, args.manifest), ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":
