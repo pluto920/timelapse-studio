@@ -12,3 +12,9 @@
 !/docs/
 !/docs/*.md
 !/docs/events-1.png
+
+# Local validation artifacts are never part of the Skill package.
+**/__pycache__/
+**/*.pyc
+/.ruff_cache/
+/verification-*/

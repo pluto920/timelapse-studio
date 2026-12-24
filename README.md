@@ -4,7 +4,7 @@
 
 把一组日落 RAW 交给你习惯的桌面 Agent。它先检查缺帧和曝光变化，问清你想保留的光线和最终播放设备，再做一段去闪对照。你选定画面后，工作流沿用同一套参数，分别交付剪辑母版和观看版。
 
-[下载最新版](https://github.com/pluto920/timelapse-workflow/releases/latest/download/timelapse-workflow.zip) · [安装与客户端接入](docs/INSTALL.md) · [使用示例](docs/USAGE.md) · [工作流协议](docs/WORKFLOW_PROTOCOL.md) · [116 项功能清单](docs/FEATURES.md) · [更新记录](CHANGELOG.md)
+[下载最新版](https://github.com/pluto920/timelapse-workflow/releases/latest) · [安装与客户端接入](docs/INSTALL.md) · [使用示例](docs/USAGE.md) · [工作流协议](docs/WORKFLOW_PROTOCOL.md) · [116 项功能清单](docs/FEATURES.md) · [更新记录](CHANGELOG.md)
 
 ## 模型平权，Agent 平权
 

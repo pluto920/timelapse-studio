@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 SCHEMA_VERSION = 1
-WORKFLOW_VERSION = "0.5.0"
+WORKFLOW_VERSION = "0.5.1"
 SIZES = {"original", "1080p", "4k", "6k", "8k"}
 OPTIONS = {
     "output": None, "manifest": None, "fps": 25, "mbps": None, "out_fps": None,

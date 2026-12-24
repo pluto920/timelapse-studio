@@ -4,7 +4,7 @@
 
 ## 客户端兼容与安装矩阵
 
-从 [最新版发布页](https://github.com/pluto920/timelapse-workflow/releases/latest) 下载 v0.5.0 的 timelapse-workflow.zip。上传时选择完整 ZIP；目录安装时解压到 timelapse-workflow 文件夹，确保 SKILL.md 与 scripts/ 直接位于该文件夹内。按所用客户端选择一种接入方式。
+从[最新版发布页](https://github.com/pluto920/timelapse-workflow/releases/latest)下载 GitHub 提供的 Source code (zip)，解压后确保 SKILL.md 与 scripts/ 直接位于技能文件夹内，再按所用客户端选择一种接入方式。仓库不伪造额外二进制安装包。
 
 | 客户端 | 安装与调用 |
 |---|---|
